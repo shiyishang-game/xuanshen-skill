@@ -59,18 +59,51 @@ export function segments(text) {
   if (start < text.length) result.push({ text: text.slice(start), bold: false });
   return result;
 }
-export function botBubble(level = 'normal') {
-  const row = el('div', 'bot-row ' + level);
-  const avatar = el('div', 'avatar', '龙');
+export function botBubble(level = 'normal', continuation = false) {
+  const row = el('div', 'bot-row ' + level + (continuation ? ' continuation' : ''));
+  const avatar = el('div', continuation ? 'avatar-spacer' : 'avatar', continuation ? null : '龙');
   avatar.setAttribute('aria-hidden', 'true');
   const body = el('div', 'bot-body');
-  body.append(el('div', 'bot-label', level === 'full' ? '全力炫' : '正常炫'));
+  if (!continuation) body.append(el('div', 'bot-label', level === 'full' ? '全力炫' : level === 'soft' ? '软蛋模式' : '正常炫'));
   const bubble = el('div', 'msg bot');
   bubble.tabIndex = 0;
   bubble.setAttribute('aria-label', '龙哥回复，点按显示全文');
   body.append(bubble);
   row.append(avatar, body);
   return { row, bubble };
+}
+// A reply is a sequence of complete bubbles. No Markdown or character animation.
+export function replyBubbles(log, lines, level, sid, onUpdate = () => {}) {
+  if (!Array.isArray(lines) || !lines.length || !lines.every(line => typeof line === 'string' && line.trim())) throw new Error('回复格式无效');
+  let index = 0, timer = null, pending = null, complete = false, resolve;
+  const done = new Promise(r => { resolve = r; });
+  function addLine() {
+    const { row, bubble } = botBubble(level, index > 0);
+    row.dataset.sid = sid || ''; row.dataset.level = level;
+    bubble.removeAttribute('tabindex'); bubble.setAttribute('aria-label', '龙哥回复');
+    bubble.textContent = lines[index++]; log.append(row); onUpdate();
+  }
+  function finish() {
+    if (complete) return;
+    clearTimeout(timer); pending?.remove(); pending = null;
+    while (index < lines.length) addLine();
+    complete = true; log.dataset.typing = 'false'; motion.removeEventListener('change', reduce); resolve();
+  }
+  function reduce() { if (motion.matches) finish(); }
+  function next() {
+    if (complete) return;
+    if (index >= lines.length) { finish(); return; }
+    if (motion.matches) { finish(); return; }
+    pending = el('div', 'reply-typing'); pending.setAttribute('role', 'status');
+    pending.append(el('span', '', '龙哥正在输入…'));
+    const dots = el('div', 'typing-dots'); dots.setAttribute('aria-hidden', 'true');
+    dots.append(el('span'), el('span'), el('span')); pending.append(dots); log.append(pending);
+    const count = [...lines[index].replace(/[\p{P}\s]/gu, '')].length;
+    pending.dataset.delay = String(Math.min(1400, 350 + 45 * count)); onUpdate();
+    timer = setTimeout(() => { pending?.remove(); pending = null; addLine(); next(); }, Number(pending.dataset.delay));
+  }
+  log.dataset.typing = 'true'; motion.addEventListener('change', reduce); next();
+  return { finish, done };
 }
 export function typewrite(node, text, onUpdate = () => {}) {
   let timer, complete = false, index = 0;

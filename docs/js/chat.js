@@ -1,22 +1,23 @@
-import { $, el, button, ready, toast, botBubble, typewrite, matchScenario, replyBank, motion } from './common.js';
+import { $, el, button, ready, toast, replyBubbles, matchScenario, replyBank, motion } from './common.js';
 import { registerEvents, track } from './stats.js';
 import { showRoast } from './poster.js';
 export function initChat(scenariosData, data, react = () => {}) {
   const root = $('#chatContent'), scenarios = scenariosData.scenarios;
   ready(root); registerEvents('烦恼·', scenarios.map(s => s.id));
-  let category = scenariosData.categories[0].id, level = 'normal', current = null, latest = null, typing = null, fullSeen = false;
+  let category = scenariosData.categories[0].id, level = 'normal', current = null, latest = null, typing = null, fullSeen = false, softSeen = false;
   const take = replyBank();
   const categories = el('div', 'category-tabs'), chips = el('div', 'chips scenario-chips');
   const room = el('div', 'room'); room.id = 'room';
   const header = el('div', 'room-header'), name = el('div', 'room-name', 'AI 龙哥'), status = el('div', 'room-status');
   status.append(el('span', 'online-dot', '●'), document.createTextNode(' 在线 · 永不下播')); name.append(status);
   const levels = el('div', 'segments'); levels.setAttribute('aria-label', '回复档位');
-  for (const [id, label] of [['normal', '正常炫'], ['full', '全力炫']]) {
+  for (const [id, label] of [['soft', '软蛋模式'], ['normal', '正常炫'], ['full', '全力炫']]) {
     const b = button(label, 'level-' + id + (id === level ? ' selected' : ''), () => {
       level = id;
       levels.querySelectorAll('button').forEach(n => { const on = n === b; n.classList.toggle('selected', on); n.setAttribute('aria-pressed', String(on)); });
       room.classList.toggle('full', id === 'full'); inputRow.classList.toggle('full', id === 'full');
       if (id === 'full' && !fullSeen) { fullSeen = true; toast('全力炫已开启：心态不好的现在退出还来得及'); track('全力炫'); }
+      if (id === 'soft' && !softSeen) { softSeen = true; toast('软蛋模式：龙哥今天收着点'); }
     });
     b.dataset.level = id; b.setAttribute('aria-pressed', String(id === level)); levels.append(b);
   }
@@ -24,7 +25,7 @@ export function initChat(scenariosData, data, react = () => {}) {
   const logWrap = el('div', 'log-wrap'), log = el('div'), reactions = el('div', 'room-danmaku chat-danmaku');
   log.id = 'chatLog'; log.setAttribute('role', 'log'); log.setAttribute('aria-label', '聊天记录');
   reactions.setAttribute('aria-hidden', 'true');
-  const empty = el('p', 'empty-chat', '龙哥已就位。点上面一个烦恼，或者自己说。'); log.append(empty);
+  const empty = el('p', 'empty-chat', '来了？发弹幕。'); log.append(empty);
   logWrap.append(log);
   const actions = el('div', 'chat-actions'); actions.hidden = true;
   const again = button('再骂一次', 'btn-small', () => { if (!latest) return; track('再骂一次'); reply(current); }); again.id = 'again';
@@ -47,7 +48,7 @@ export function initChat(scenariosData, data, react = () => {}) {
   }
   motion.addEventListener('change', syncDanmakuBar);
   function bottom() { log.scrollTop = log.scrollHeight; }
-  function addUser(text) { empty.remove(); log.append(el('div', 'msg user', text)); bottom(); }
+  function addUser(text) { typing?.finish(); empty.remove(); log.append(el('div', 'msg user', text)); bottom(); }
   function drawCategories() {
     categories.replaceChildren();
     for (const cat of scenariosData.categories) {
@@ -66,13 +67,11 @@ export function initChat(scenariosData, data, react = () => {}) {
     typing?.finish(); empty.remove(); current = scenario;
     const variants = scenario ? data.replies[scenario.id]?.[level] : data.fallback[level];
     if (!variants?.length) { toast('数据没加载出来，刷新一下试试'); return; }
-    const text = take((scenario?.id || 'fallback') + ':' + level, variants);
-    const { row, bubble } = botBubble(level);
-    row.dataset.sid = scenario?.id || ''; row.dataset.level = level;
-    log.append(row); actions.hidden = false; track('开骂');
-    latest = { ask: scenario?.ask || '（龙哥没听清）', reply: text, level, sid: scenario?.id || null };
+    const lines = take((scenario?.id || 'fallback') + ':' + level, variants);
+    actions.hidden = false; track('开骂');
+    latest = { ask: scenario?.ask || '（龙哥没听清）', reply: lines, level, sid: scenario?.id || null };
     syncDanmakuBar();
-    typing = typewrite(bubble, text, bottom);
+    typing = replyBubbles(log, lines, level, scenario?.id, bottom);
     const replyLevel = level;
     typing.done.then(() => react(reactions, replyLevel)); bottom();
   }

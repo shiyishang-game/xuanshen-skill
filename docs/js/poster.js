@@ -112,16 +112,18 @@ async function display(canvas, filename) {
 }
 export async function showRoast(result) {
   const qr = await qrImage(), { canvas, ctx } = base();
-  const full = result.level === 'full', accent = full ? '#FF3B5C' : '#FFC83D';
+  const full = result.level === 'full', soft = result.level === 'soft', accent = full ? '#FF3B5C' : soft ? '#9A9AB0' : '#FFC83D';
+  if (!Array.isArray(result.reply) || !result.reply.length || !result.reply.every(line => typeof line === 'string' && line.trim())) throw new Error('回复格式无效');
+  const replyLines = result.reply.slice(0, 5);
   const ask = result.sid ? result.ask : '（龙哥没听清）';
   // 仅供浏览器检查导出内容，所有字段均来自公开回复库。
   window.__xsPoster = { kind: 'roast', ask, reply: result.reply, level: result.level };
   round(ctx, 80, 80, 112, 48, 24, '#FF3B5C'); write(ctx, 'LIVE', 136, 114, 28, 900, '#FFF', 'center');
-  write(ctx, '炫神直播间 · AI 版', 212, 116, 32, 700, '#9A9AB0');
+  write(ctx, '炫神直播间 · AI 版 2.0', 212, 116, 32, 700, '#9A9AB0');
   const title = 'AI 龙哥锐评'; font(ctx, 64, 900); const titleMetrics = ctx.measureText(title);
   const titleRight = 80 + Math.max(titleMetrics.width, titleMetrics.actualBoundingBoxRight || 0) + .14 * (titleMetrics.actualBoundingBoxAscent || 64);
   const centerY = 222 + ((titleMetrics.actualBoundingBoxDescent || 0) - (titleMetrics.actualBoundingBoxAscent || 48)) / 2;
-  const capsuleX = titleRight + 28, label = full ? '全力炫' : '正常炫';
+  const capsuleX = titleRight + 28, label = full ? '全力炫' : soft ? '软蛋模式' : '正常炫';
   skewText(ctx, title, 80, 222, 64, gold(ctx, 158, 222));
   round(ctx, capsuleX, centerY - 27, 152, 54, 27, accent);
   font(ctx, 26, 900); const labelMetrics = ctx.measureText(label);
@@ -135,7 +137,11 @@ export async function showRoast(result) {
   lines.forEach((line, i) => write(ctx, line, 80, 290 + i * 54, 38, 700, '#9A9AB0')); ctx.restore();
   round(ctx, 64, 384, 952, 734, 32, '#1B1B2B');
   ctx.save(); ctx.beginPath(); ctx.roundRect(64, 384, 952, 734, 32); ctx.clip(); ctx.fillStyle = accent; ctx.fillRect(64, 384, 8, 734); ctx.restore();
-  const layout = fittedText(ctx, result.reply, 112, 856, 440, 1070, [[44,64], [40,58], [36,52], [32,46]], full ? '#FF6B81' : '#FFC83D');
+  // Keep every source bubble on one canvas line, shrinking until all fit.
+  const tier = [[44,64], [40,58], [36,52], [32,46], [30,44], [28,42], [26,40], [24,36]].find(([size]) => {
+    font(ctx, size); return replyLines.every(line => ctx.measureText(line).width <= 856);
+  }) || [24,36];
+  const layout = fittedText(ctx, replyLines.map(line => line.replaceAll('**', '')).join('\n'), 112, 856, 440, 1070, [tier]);
   window.__xsPoster.layout = layout; window.__xsPoster.title = { right: titleRight, capsuleX, centerY };
   round(ctx, 72, 1152, 216, 216, 16, '#FFF'); ctx.drawImage(qr, 80, 1160, 200, 200);
   write(ctx, '炫神.skill', 320, 1216, 52, 900, '#FFC83D'); write(ctx, '扫码让龙哥骂醒你', 320, 1270, 30, 700, '#F2F2F7');
